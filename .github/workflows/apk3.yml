@@ -1,0 +1,35 @@
+name: Panda APK 3
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Config files
+        env:
+          GS_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          test -n "$GS_JSON"
+          printf '%s' "$GS_JSON" > app/google-services.json
+          if [ -f local.properties.template ]; then cp local.properties.template local.properties; fi
+          printf '\nsdk.dir=%s\nGEMINI_API_KEYS=%s\n' "$ANDROID_HOME" "$KEY" >> local.properties
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Sign with my key
+        run: |
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for f in app/build/outputs/apk/debug/*.apk; do
+            "$SIGNER" sign --ks debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android "$f"
+            "$SIGNER" verify --print-certs "$f"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: panda-apk3
+          path: app/build/outputs/apk/debug/*.apk
